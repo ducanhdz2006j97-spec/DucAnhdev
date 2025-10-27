@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DucanhDev — Link Generator</title>
+  <meta name="robots" content="noindex">
+  <style>
+    /* Basic reset */
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial; background:#000;color:#fff;min-height:100vh}
+
+    /* Top-left rainbow brand */
+    .brand{position:fixed;left:16px;top:12px;font-weight:800;font-size:14px;letter-spacing:0.6px;padding:6px 10px;border-radius:8px}
+    .brand .rainbow{background:linear-gradient(90deg,#ff0047,#ff7a00,#ffef00,#00ff6a,#00d4ff,#6b00ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+    /* Center card */
+    .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .card{width:100%;max-width:900px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);padding:26px;border-radius:12px}
+    h1{font-size:20px;margin-bottom:6px}
+    p.lead{color:#bbb;margin-bottom:14px}
+
+    .presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px}
+    .preset-btn{background:#111;border:1px solid #222;padding:10px;border-radius:8px;color:#fff;cursor:pointer}
+    .preset-btn.active{background:#fff;color:#000}
+
+    textarea{width:100%;min-height:74px;padding:12px;border-radius:8px;background:#0f0f0f;border:1px solid #222;color:#fff;margin-bottom:12px}
+
+    .row{display:flex;gap:10px;align-items:center}
+    .btn{padding:10px 14px;border-radius:8px;border:0;background:#fff;color:#000;cursor:pointer;font-weight:700}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:#fff}
+    .link-out{flex:1;padding:10px;border-radius:8px;background:#0f0f0f;border:1px solid #222;color:#fff;font-family:monospace}
+
+    .hint{color:#9a9a9a;margin-top:10px;font-size:13px}
+
+    /* Fullscreen display page (when opening link) */
+    .display-full{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000}
+    .display-text{font-size:clamp(24px,6vw,96px);text-align:center;padding:20px;font-weight:800}
+    .close-tab{position:fixed;left:50%;transform:translateX(-50%);bottom:28px;background:#fff;color:#000;border-radius:999px;padding:10px 18px;border:0;cursor:pointer;font-weight:800}
+    .small{position:fixed;left:12px;bottom:12px;color:rgba(255,255,255,0.6);font-size:13px}
+
+    @media (max-width:520px){.card{padding:18px}.display-text{font-size:28px}}
+  </style>
+</head>
+<body>
+  <!-- Brand top-left -->
+  <div class="brand" aria-hidden="true"><span class="rainbow">DucanhDev</span></div>
+
+  <div class="wrap">
+    <div class="card" role="main">
+      <h1>DucanhDev — Link Generator</h1>
+      <p class="lead">Tạo link con dạng <code>https://DucanhDev.com/?msg=[base64]</code>. Khi mở link con sẽ chỉ hiển thị câu (full-screen) và nút <strong>Đóng tab</strong>.</p>
+
+      <div class="presets" id="presets">
+        <button class="preset-btn" data-msg="Đức Anh đây">Đức Anh đây</button>
+        <button class="preset-btn" data-msg="Gọi gì anh Đức Anh thế">Gọi gì anh Đức Anh thế</button>
+        <button class="preset-btn" data-msg="Huyền vợ Bố oke ?">Huyền vợ Bố oke ?</button>
+      </div>
+
+      <label for="custom">Hoặc nhập câu tùy chỉnh:</label>
+      <textarea id="custom" placeholder="Nhập câu của bạn..."></textarea>
+
+      <div class="row" style="margin-top:10px">
+        <button id="gen" class="btn">Tạo Link</button>
+        <button id="openBtn" class="btn ghost">Mở link trong tab mới</button>
+        <input id="out" class="link-out" readonly placeholder="Link sẽ hiện ở đây">
+        <button id="copy" class="btn ghost">Copy</button>
+      </div>
+
+      <div class="hint">Lưu ý: trang mẹ sử dụng origin cố định <strong>https://DucanhDev.com</strong> khi tạo link. Bạn có thể tải file 'link-rac.html' nếu muốn một trang độc lập.</div>
+    </div>
+  </div>
+
+  <!-- Fullscreen display when opened with ?msg=... -->
+  <div id="displayFull" class="display-full" role="dialog" aria-modal="true">
+    <div id="displayText" class="display-text" aria-live="polite"></div>
+    <button id="closeTab" class="close-tab">Đóng tab</button>
+    <div class="small">Nhấn phím bất kỳ hoặc click để tạm dừng/tiếp tục</div>
+  </div>
+
+  <script>
+    // Unicode-safe base64 helpers
+    function encodeBase64Unicode(str){
+      try{ return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function(match, p1){ return String.fromCharCode('0x' + p1); })); }
+      catch(e){ return btoa(unescape(encodeURIComponent(str))); }
+    }
+    function decodeBase64Unicode(b64){
+      try{ return decodeURIComponent(Array.prototype.map.call(atob(b64), function(ch){ return '%' + ('00' + ch.charCodeAt(0).toString(16)).slice(-2); }).join('')); }
+      catch(e){ try{ return decodeURIComponent(escape(atob(b64))); } catch(_) { throw new Error('Invalid base64'); } }
+    }
+
+    // Elements
+    const presets = document.getElementById('presets');
+    const custom = document.getElementById('custom');
+    const gen = document.getElementById('gen');
+    const out = document.getElementById('out');
+    const copy = document.getElementById('copy');
+    const openBtn = document.getElementById('openBtn');
+
+    // Fullscreen elements
+    const displayFull = document.getElementById('displayFull');
+    const displayText = document.getElementById('displayText');
+    const closeTab = document.getElementById('closeTab');
+
+    let selected = '';
+
+    // preset clicks
+    presets.addEventListener('click', (e)=>{
+      const btn = e.target.closest('.preset-btn');
+      if(!btn) return;
+      [...presets.querySelectorAll('.preset-btn')].forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      selected = btn.dataset.msg || '';
+      custom.value = '';
+    });
+
+    custom.addEventListener('input', ()=>{ if(custom.value.trim()){ selected=''; [...presets.querySelectorAll('.preset-btn')].forEach(b=>b.classList.remove('active')); } });
+
+    // build link using fixed mother domain
+    function buildLinkFor(encoded){
+      return 'https://DucanhDev.com' + window.location.pathname + '?msg=' + encoded;
+    }
+
+    gen.addEventListener('click', ()=>{
+      const text = (custom.value.trim() || selected || '').trim();
+      if(!text) return alert('Vui lòng nhập hoặc chọn một câu.');
+      const enc = encodeBase64Unicode(text);
+      const link = buildLinkFor(enc);
+      out.value = link;
+    });
+
+    copy.addEventListener('click', async ()=>{
+      if(!out.value) return; try{ await navigator.clipboard.writeText(out.value); copy.textContent='Đã copy!'; setTimeout(()=>copy.textContent='Copy',2000);}catch(e){ out.select(); document.execCommand('copy'); alert('Đã copy (fallback)'); }});
+
+    openBtn.addEventListener('click', ()=>{ if(!out.value) { gen.click(); } if(out.value) window.open(out.value,'_blank'); });
+
+    // When the page is opened with ?msg=... show only the displayFull
+    (function checkMsgOnLoad(){
+      const params = new URLSearchParams(window.location.search);
+      const m = params.get('msg');
+      if(!m) return;
+      try{
+        const decoded = decodeBase64Unicode(m);
+        showDisplayOnly(decoded);
+      }catch(e){ console.error('Không thể decode msg:', e); }
+    })();
+
+    function showDisplayOnly(text){
+      // hide everything else visually
+      document.querySelector('.wrap').style.display = 'none';
+      displayText.textContent = text;
+      displayFull.style.display = 'flex';
+
+      // allow pause/resume by click or key
+      let running = true;
+      function toggle(){ running = !running; }
+      document.addEventListener('keydown', toggle);
+      document.addEventListener('click', toggle);
+
+      // close button
+      closeTab.addEventListener('click', ()=>{
+        try{ window.close(); }catch(e){ try{ window.open('about:blank','_self'); window.close(); }catch(_){ alert('Trình duyệt chặn đóng tab tự động. Hãy đóng tab thủ công.'); } }
+      });
+
+      // try fullscreen (may be blocked)
+      setTimeout(()=>{ if(document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen().catch(()=>{}); } },200);
+
+      // focus close for accessibility
+      closeTab.focus();
+    }
+  </script>
+</body>
+</html>
